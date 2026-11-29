@@ -1,0 +1,18 @@
+{   "identifier": "sg_pso_per_dimension",
+    "adapter" : {
+        "per_dimension" : {
+            "tuned" : false,
+            "type" : "categorical",
+            "value" : true
+        }
+    },
+    "optimizer" : {
+        "fixed" : {
+            "n_s" : {
+                "tuned" : false,
+                "type" : "integer",
+                "value" : 30
+            }
+        }
+    }
+}

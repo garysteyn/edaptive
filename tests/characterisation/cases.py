@@ -170,6 +170,12 @@ _SG_PSO_CONFIG = {
     "optimizer": {"fixed": _fixed("n_s", N_S, "integer")},
 }
 
+_SG_PSO_PER_DIMENSION_CONFIG = {
+    "identifier": "char_sg_pso_per_dimension",
+    "adapter": _fixed("per_dimension", True, "categorical"),
+    "optimizer": {"fixed": _fixed("n_s", N_S, "integer")},
+}
+
 _TVAC_PSO_CONFIG = {
     "identifier": "char_tvac_pso",
     "optimizer": {"fixed": _fixed("n_s", N_S, "integer")},
@@ -195,6 +201,7 @@ SOLVER_CASES = {
     "basic": (BasicSolver, None, _BASIC_CONFIG),
     "uniform_random": (UniformRandomSolver, None, _UNIFORM_RANDOM_CONFIG),
     "sg_pso": (StabilityGuidedPSO, None, _SG_PSO_CONFIG),
+    "sg_pso_per_dimension": (StabilityGuidedPSO, None, _SG_PSO_PER_DIMENSION_CONFIG),
     "tvac_pso": (TVACPSO, None, _TVAC_PSO_CONFIG),
     "sac_sapso": (SACSAPSO, None, _SAC_SAPSO_CONFIG),
     "eda_uniform_weights": (EDASolver, BetaEDA, _eda_config("None")),

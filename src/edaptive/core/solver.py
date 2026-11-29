@@ -97,7 +97,8 @@ class BaseSolver:
         )
 
     def initial_adapted_CPs(self):
-        """Initial values of the adapted CPs, ``{name: array of length n_s}``.
+        """Initial values of the adapted CPs, ``{name: array of length n_s}`` (or
+        ``(n_s, n_x)`` arrays for per-dimension CPs).
 
         By default the adapter samples them; without an adapter there are none.
         """

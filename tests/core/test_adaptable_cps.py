@@ -67,3 +67,31 @@ def test_adapter_selects_own_columns_in_CP_space_order():
         adapter.select_own_CPs(adaptable_CPs, ("w", "c_1", "c_2")),
         [[2.0, 0.1], [2.5, 0.2]],
     )
+
+
+def make_per_dimension_pso(n_s=4, n_x=2):
+    return PSO(
+        problem=Rosenbrock(dimensions=n_x),
+        rng=np.random.default_rng(0),
+        n_s=n_s,
+        w=np.full((n_s, n_x), 0.1),
+        c_1=1.0,
+        c_2=np.full(n_s, 2.0),
+    )
+
+
+def test_pso_per_dimension_adaptable_CPs_layout():
+    # One (n_s, n_x) CP makes all CPs per-dimension; scalars and length-n_s arrays
+    # are broadcast over the dimensions.
+    pso = make_per_dimension_pso()
+    assert pso.per_dimension_CPs
+    assert pso.adaptable_CPs.shape == (4, 2, 3)
+    np.testing.assert_array_equal(pso.adaptable_CPs, [[[0.1, 1.0, 2.0]] * 2] * 4)
+    assert not make_pso().per_dimension_CPs
+
+
+def test_set_adaptable_CPs_writes_named_columns_of_per_dimension_CPs():
+    pso = make_per_dimension_pso()
+    values = np.stack([np.full((4, 2), 3.5), np.zeros((4, 2))], axis=-1)
+    pso.set_adaptable_CPs(["c_2", "w"], values)
+    np.testing.assert_array_equal(pso.adaptable_CPs, [[[0.0, 1.0, 3.5]] * 2] * 4)

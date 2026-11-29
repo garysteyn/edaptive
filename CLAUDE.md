@@ -59,6 +59,7 @@ edaptive/
 │   │   ├── uniform_random_solver.py # UniformRandomSolver: optimizer + UniformRandomAdapter
 │   │   └── pso/
 │   │       ├── sg_pso.py     # StabilityGuidedPSO: PSO-specific adaptation implemented as a solver
+│   │       │                 # (per-particle or, with per_dimension, per-particle-and-dimension CPs)
 │   │       ├── tvac_pso.py   # TVACPSO: Ratnaweera et al. (2004) PSO-TVAC (linear w/c_1/c_2 schedules)
 │   │       ├── sac_sapso.py  # SACSAPSO: trained SAC policy sets w/c_1/c_2 (numpy policy file format + forward pass)
 │   │       └── bs_sapso.py   # BSSAPSO: von Eschwege & Engelbrecht (2024) belief-space SAPSO (calypso's BS-SAPSO)
@@ -110,7 +111,8 @@ edaptive/
 │   ├── optimizers/           # unit tests: PSO evaluation order, histories, feasibility-gated bests
 │   ├── adapters/             # unit tests: BetaEDA elite selection; multi-valued EDA model and updates; elite weights
 │   ├── solvers/              # unit tests: subset / reordered "adapted" spaces, construction, timings, SACSAPSO,
-│   │                         # BSSAPSO (schedule vs calypso's rule, selection, collapse off-by-one)
+│   │                         # BSSAPSO (schedule vs calypso's rule, selection, collapse off-by-one),
+│   │                         # StabilityGuidedPSO (shapes, stability, original-mode draws, settings)
 │   ├── fixtures/             # sac_sapso_policy.npz (small fixed random policy) + make_sac_sapso_policy.py
 │   ├── utils/                # unit tests: @timed, core_time, trial_seed
 │   ├── tuning/               # unit tests of IFRace pieces; mpirun -n 2 vs serial reference
@@ -150,6 +152,10 @@ Three roles, connected by keyword-argument dictionaries:
 - Columns are addressed **by name**: `column_indices(names)` (raises `ValueError` for unknown names) and
   `set_adaptable_CPs(names, values)`, which writes only the named columns into a fresh copy of the array. Solvers use
   this, so an `"adapted"` space may be any subset of the adaptable CPs, in any order.
+- The CP axis is always the **last** axis: an optimizer may hold per-dimension CPs, `(n_s, n_x, n_CPs)` (PSO with
+  `(n_s, n_x)` CPs). `set_adaptable_CPs` writes `[..., columns]`, so `values` then has shape `(n_s, n_x, len(names))`.
+  Adapters' `select_own_CPs` (and `BSSAPSO`, `SACSAPSO`) assume the 2-D layout; only `StabilityGuidedPSO` with
+  `per_dimension` produces the 3-D one.
 - **Contract:** after `step(t)`, `f_X` is the fitness of `X`, and `X` was produced by the current
   `adaptable_CPs`.
 - `get_required_data(names)` returns `{name: getattr(self, name)}`. This is how adapters pull state from the optimizer
@@ -159,7 +165,11 @@ Three roles, connected by keyword-argument dictionaries:
 ### PSO (`optimizers/pso.py`)
 - `adaptable_CP_names = ("w", "c_1", "c_2")`. `initialize(problem, rng, n_s, w, c_1, c_2, V_max_fraction=None)`: each of
   `w`, `c_1`, `c_2` may be a scalar or a length-`n_s` array; each is broadcast to `n_s` and stacked into
-  `_adaptable_CPs`. PSO's own code indexes the columns by position. `V_max_fraction` is a fixed (not adaptable) CP.
+  `_adaptable_CPs` `(n_s, 3)`. If any of them is an `(n_s, n_x)` array, `per_dimension_CPs` is true: all three are
+  broadcast to `(n_s, n_x)` (a length-`n_s` array over the dimensions) and stacked into `(n_s, n_x, 3)`, and the
+  velocity update is element-wise (`V = W⊙V + C_1⊙R_1⊙(Y−X) + C_2⊙R_2⊙(Ŷ−X)`). Per-particle arithmetic and RNG
+  draws are unchanged. PSO's own code indexes the CPs by position on the last axis. `V_max_fraction` is a fixed
+  (not adaptable) CP.
 - Notation follows Engelbrecht: `X` positions, `V` velocities, `Y`/`f_Y` personal bests, `Y_hat`/`f_Y_hat`
   global best, `n_s` swarm size, `n_x` dimension, `r_1`, `r_2` uniform coefficients.
 - `initialize` evaluates the initial swarm and sets pbest/gbest (`t` is `None` until the first step).
@@ -176,7 +186,8 @@ Three roles, connected by keyword-argument dictionaries:
   No position boundary handling. Infeasible particles are evaluated but can't become pbest/gbest.
   Inf/NaN in V and X are replaced with ±`max_float`.
 - History: `f_best` (gbest of the initial swarm, then per iteration: `T + 1` entries), `prop_feasible`, `prop_stable` (Poli stability criterion
-  `c1 + c2 < 24(1 - w²)/(7 - 5w)`); `velocities` and `diversity` are currently only recorded at init.
+  `c1 + c2 < 24(1 - w²)/(7 - 5w)`; with per-dimension CPs, the proportion of stable (particle, dimension) pairs);
+  `velocities` and `diversity` are currently only recorded at init.
   `stable_particle_proportion` raises if any `w ∉ [-1, 1]`.
 - `@timed` on `initialize` and `iterate` (fitness evaluation is part of `iterate`). `update_history` (performance
   measures) is not timed.
@@ -350,7 +361,13 @@ learning rate `eta`, minimum standard deviation `sigma_min`, and rank-based elit
 - `StabilityGuidedPSO`: class attributes `adapted_CP_names = ("w", "c_1", "c_2")`, `n_adapted_CPs` and
   bounds `adapted_CP_lbs/ubs` = `[0,1]×[0,4]×[0,4]`; overrides `initial_adapted_CPs` and `adapt` to resample them
   uniformly with rejection sampling (`sample_adapted_CPs`, timed) until every particle satisfies Poli's stability
-  criterion. `is_stable` unpacks the sampled columns in `adapted_CP_names` order.
+  criterion. `is_stable` unpacks the last axis in `adapted_CP_names` order.
+  Setting in `config.adapter_params` (optional; other keys raise `ValueError`): `per_dimension` (bool, default
+  `False`; a non-bool raises). `False` is the original algorithm: one triple per particle, `(n_s, 3)`; RNG: one
+  `rng.uniform(size=(n_s, 3))` per resample, then one `(n_unstable, 3)` draw per rejection round. `True` samples one
+  triple per particle **and dimension** (`(n_s, n_x, 3)`, `n_x = problem.dimensions`), each (particle, dimension)
+  cell redrawn until stable: one `(n_s, n_x, 3)` draw, then `(n_unstable_cells, 3)` per round. Configs:
+  `sg_pso.json` (original), `sg_pso_per_dimension.json`.
 - `TVACPSO` (Ratnaweera, Halgamuge & Watson 2004, PSO-TVAC): all particles share `w`, `c_1`, `c_2`, which move
   linearly from `initial_CPs = (0.9, 2.5, 0.5)` to `final_CPs = (0.4, 0.5, 2.5)` (class attributes, the paper's
   values) as `initial + (final - initial)·iter/MAXITR`. Step `t` uses `iter = t` (`MAXITR = max_iterations`, which
@@ -745,7 +762,7 @@ best configuration on every rank. `L` and `n_min` default to `floor(2 + log2(N_p
 entries take `value`; `optimizer.adapted` becomes `adapted_CP_space` (with or without an `adapter` section; each
 CP via `Parameter.from_config`, so integer and categorical (`classes`) adapted CPs are read).
 `tuning_parameter_space` is `None` when nothing is tuned. Current configs: `basic.json` (static PSO, tunes w/c_1/c_2), `test.json` (BetaEDA-PSO, `elite_signal` `"fitness"`),
-`sg_pso.json`, `tvac_pso.json` (no tuning; `tvac_pso.json` sets `V_max_fraction` 0.5), `sac_sapso.json` (no tuning; its
+`sg_pso.json`, `sg_pso_per_dimension.json` (`"adapter"` section with `per_dimension` true; see "Solvers"), `tvac_pso.json` (no tuning; `tvac_pso.json` sets `V_max_fraction` 0.5), `sac_sapso.json` (no tuning; its
 `"adapter"` section holds `SACSAPSO`'s own settings, see "SACSAPSO"), `r_umda.json` (RUMDA,
 `n_values` 10, `elite_weighting` `"None"`, tunes `mu ∈ [1, 30]`), `r_pbil.json` (RPBIL, same, also tunes `rho ∈ [1e-3, 1]` on a log scale),
 `r_cga.json` (RcGA, tunes `K ∈ [1, 1000]` on a log scale instead of `mu`), `emna_global.json` and
@@ -815,7 +832,7 @@ repeat their whole random sequence, so problems are not independent replicates.
 (not their correctness). `tests/core/`, `tests/optimizers/`, `tests/adapters/`, `tests/solvers/`, `tests/utils/` and `tests/tuning/` hold unit tests (R8b
 grows these). `tests/tuning/test_ifrace_mpi.py` runs both tuning cases under `mpirun -n 2`
 (`tests/tuning/mpi_case.py`) and requires exactly the serial reference. It is skipped without `mpirun`.
-- Every solver (`BasicSolver`, `UniformRandomSolver`, `StabilityGuidedPSO`, `TVACPSO`, `SACSAPSO` (`tests/fixtures/`
+- Every solver (`BasicSolver`, `UniformRandomSolver`, `StabilityGuidedPSO` (original and `per_dimension`), `TVACPSO`, `SACSAPSO` (`tests/fixtures/`
   policy, `nt=10`, `V_max_fraction=1.0`), `EDASolver`+`BetaEDA` with each
   elite weighting, with `update_freq=5`, with the Gaussian copula, and with `elite_signal="improvement"`
   and `update_freq=5`; `EDASolver`+`RUMDA` (`n_values=5`, `mu=3`): plain, with `update_freq=5` +

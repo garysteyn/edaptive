@@ -6,7 +6,7 @@ from edaptive.utils.timing import timed
 
 
 class PSO(BaseOptimizer):
-    """Global-best PSO with per-particle CPs.
+    """Global-best PSO with per-particle (optionally per-dimension) CPs.
 
     The initial positions are evaluated in ``initialize``. Each ``iterate`` then
     moves the swarm and evaluates the new positions, so after ``step(t)``, ``f_X``
@@ -16,6 +16,12 @@ class PSO(BaseOptimizer):
     If ``V_max_fraction`` is given, each velocity component is clamped to
     ``[-V_max, V_max]`` with ``V_max = V_max_fraction * (upper - lower)`` per
     dimension; with ``None`` (the default) velocities are not clamped.
+
+    ``w``, ``c_1``, ``c_2`` may be given per particle (``adaptable_CPs`` is
+    ``(n_s, 3)``) or per particle and dimension (``(n_s, n_x)`` arrays;
+    ``adaptable_CPs`` is ``(n_s, n_x, 3)`` and ``per_dimension_CPs`` is true). With
+    per-dimension CPs, ``prop_stable`` is the proportion of stable
+    (particle, dimension) pairs.
     """
 
     adaptable_CP_names = ("w", "c_1", "c_2")
@@ -36,10 +42,25 @@ class PSO(BaseOptimizer):
                 raise ValueError(f"V_max_fraction must be > 0, got {V_max_fraction}")
             self.V_max = V_max_fraction * (self.problem_ub - self.problem_lb)
 
-        # Each CP may be a scalar (same for all particles) or a length-n_s array.
-        self._adaptable_CPs = np.column_stack(
-            [np.broadcast_to(np.asarray(cp, dtype=float), n_s) for cp in (w, c_1, c_2)]
-        )
+        # Each CP may be a scalar (same for all particles), a length-n_s array (one
+        # value per particle) or an (n_s, n_x) array (one value per particle and
+        # dimension). If any CP is per-dimension, all are stored per-dimension:
+        # adaptable_CPs is then (n_s, n_x, 3), otherwise (n_s, 3).
+        CPs = [np.asarray(cp, dtype=float) for cp in (w, c_1, c_2)]
+        self.per_dimension_CPs = any(cp.ndim == 2 for cp in CPs)
+        if self.per_dimension_CPs:
+            shape = (n_s, self.n_x)
+            self._adaptable_CPs = np.stack(
+                [
+                    np.broadcast_to(cp if cp.ndim != 1 else cp[:, None], shape)
+                    for cp in CPs
+                ],
+                axis=-1,
+            )
+        else:
+            self._adaptable_CPs = np.column_stack(
+                [np.broadcast_to(cp, n_s) for cp in CPs]
+            )
 
         self.n_s = n_s
 
@@ -76,9 +97,9 @@ class PSO(BaseOptimizer):
         self.history["prop_stable"] = []
         self.history["prop_stable"].append(
             stable_particle_proportion(
-                w=self._adaptable_CPs[:, 0],
-                c_1=self._adaptable_CPs[:, 1],
-                c_2=self._adaptable_CPs[:, 2],
+                w=self._adaptable_CPs[..., 0],
+                c_1=self._adaptable_CPs[..., 1],
+                c_2=self._adaptable_CPs[..., 2],
             )
         )
 
@@ -120,9 +141,16 @@ class PSO(BaseOptimizer):
         r_1 = self.rng.uniform(size=(self.n_s, self.n_x))
         r_2 = self.rng.uniform(size=(self.n_s, self.n_x))
 
-        w = self._adaptable_CPs[:, 0, None]
-        c_1 = self._adaptable_CPs[:, 1, None]
-        c_2 = self._adaptable_CPs[:, 2, None]
+        # Per-particle CPs (n_s,) broadcast over the dimensions; per-dimension CPs
+        # (n_s, n_x) apply element-wise.
+        if self.per_dimension_CPs:
+            w = self._adaptable_CPs[..., 0]
+            c_1 = self._adaptable_CPs[..., 1]
+            c_2 = self._adaptable_CPs[..., 2]
+        else:
+            w = self._adaptable_CPs[:, 0, None]
+            c_1 = self._adaptable_CPs[:, 1, None]
+            c_2 = self._adaptable_CPs[:, 2, None]
 
         # Update velocities
         V = (
@@ -151,9 +179,9 @@ class PSO(BaseOptimizer):
         self.history["prop_feasible"].append(self.feasible.sum() / self.n_s)
         self.history["prop_stable"].append(
             stable_particle_proportion(
-                w=self._adaptable_CPs[:, 0],
-                c_1=self._adaptable_CPs[:, 1],
-                c_2=self._adaptable_CPs[:, 2],
+                w=self._adaptable_CPs[..., 0],
+                c_1=self._adaptable_CPs[..., 1],
+                c_2=self._adaptable_CPs[..., 2],
             )
         )
 

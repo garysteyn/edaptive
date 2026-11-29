@@ -124,3 +124,37 @@ def test_no_V_max_fraction_means_no_clamping():
 def test_non_positive_V_max_fraction_raises(V_max_fraction):
     with pytest.raises(ValueError, match="V_max_fraction"):
         make_pso(V_max_fraction=V_max_fraction)
+
+
+def test_per_dimension_CPs_equal_across_dimensions_match_per_particle_CPs():
+    n_s, n_x = 6, 3
+    rng = np.random.default_rng(1)
+    w, c_1, c_2 = rng.uniform(0, 1, n_s), rng.uniform(0, 2, n_s), rng.uniform(0, 2, n_s)
+    per_particle = make_pso(n_s=n_s, w=w, c_1=c_1, c_2=c_2)
+
+    def tiled(cp):
+        return np.repeat(cp[:, None], n_x, axis=1)
+
+    per_dimension = make_pso(n_s=n_s, w=tiled(w), c_1=tiled(c_1), c_2=tiled(c_2))
+    assert per_dimension.per_dimension_CPs
+    for t in range(20):
+        per_particle.step(t)
+        per_dimension.step(t)
+    np.testing.assert_array_equal(per_dimension.X, per_particle.X)
+    assert per_dimension.history["f_best"] == per_particle.history["f_best"]
+    assert per_dimension.history["prop_stable"] == per_particle.history["prop_stable"]
+
+
+def test_per_dimension_CPs_apply_element_wise():
+    # With c_1 = c_2 = 0 a step is X += w * V, per particle and dimension.
+    pso = make_pso(
+        problem=Sum(dimensions=2),
+        n_s=2,
+        w=np.array([[0.0, 1.0], [0.5, 0.25]]),
+        c_1=0.0,
+        c_2=0.0,
+    )
+    pso.V = np.full((2, 2), 0.1)
+    X_before = pso.X.copy()
+    pso.step(0)
+    np.testing.assert_allclose(pso.X - X_before, [[0.0, 0.1], [0.05, 0.025]])
