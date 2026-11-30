@@ -627,7 +627,9 @@ Adapters currently assume all adapted CPs are continuous.
 ## Tuning: elitist I/F-race (`tuning/ifrace.py`)
 
 Reference: López-Ibáñez et al. 2016, "The irace package", Operations Research Perspectives 3:43–58 (a local copy
-may be at `scratch/irace.pdf`, untracked). Docstrings cite its sections/equations.
+may be at `../irace/irace.pdf` or `../papers/irace.pdf`). Docstrings cite its sections/equations. The irace R
+package 4.5.1 source is at `../irace/irace_4.5.1.tar.gz` (the logic is in `R/irace.R`, `race.R`, `model.R`,
+`generation.R`, `parameters.R`).
 
 `IFRace(I, n_x, B, L=None, n_min=None, mu=None, n_iter_per_run=5000, friedman_alpha=0.05, conover_alpha=0.05,
 T_first=5, T_each=1, T_new=1, T_max=2, digits=4, results_directory="results/tuning_results")`
@@ -715,30 +717,70 @@ best configuration on every rank. `L` and `n_min` default to `floor(2 + log2(N_p
   `candidate_trajectory.png`, `best_configuration.pkl` (`SolverConfig.to_dict()` of the best configuration) and
   `tuning_times.json`.
 
-**Fidelity to the paper.** Checked against §3.2–3.4 and Appendix A. The deliberate deviations and unsupported features are also summarised in
-`src/edaptive/tuning/README.md`; keep the two in sync.
-- These match the paper:
-  - `N_iter`, `B_j` and eq. 5, including `nm`;
-  - `N_new = N_j − N_elite`, and stopping when `N_j ≤ N_elite`;
-  - eqs. 1–4 and 6, with `N_iter` in eq. 3 being the current `L`;
-  - reals rounded (not truncated) to `digits` decimal places (Appendix A), clipped to the bounds;
-  - integer `+0.5`/floor sampling, at init too (log-scale integers on `[log lb, log(ub+1))`);
-  - the soft-restart distance, restarting only the parents, the categorical reset, the sigma reset, and the
-    at-most-once rule;
-  - per-elite `e_j + T_new` protection, and counting `T_max` only after `T_new + e`;
-  - `mu = T_first`;
-  - the test schedule and the race stopping rules;
-  - replaying every instance the elites have seen, shuffled, after the `T_new` new ones;
-  - new `(instance, seed)` pairs from an endless stream of shuffled `I` with fresh seeds (Appendix A1);
-  - elites chosen by mean rank.
+**Fidelity.** Checked against the paper (§3.2–3.4, Appendix A) and the irace 4.5.1 source. The deviations,
+differences and unsupported features are also summarised in `src/edaptive/tuning/README.md`; keep the two in sync.
+- These match both the paper and irace 4.5.1:
+  - the `L` and `N_min` defaults, `B_j`, and eq. 5's denominator, including `nm`;
+  - eqs. 1–4 and 6, with `N_iter` in eq. 3 being the current `L`, in `updateModel`'s order (scale, add, cap,
+    renormalise); children inherit their parent's model after the update and any soft restart;
+  - linear reals rounded (not truncated) to `digits` decimal places (Appendix A);
+  - integer sampling on `[lb, ub+1)` centred on `value + 0.5`, floored and capped at `ub`, at init too;
+  - the truncated normal (same distribution as irace's `rtnorm`);
+  - the soft-restart distance (numerical values within `10^-digits` count as equal), the categorical and sigma
+    resets, and the at-most-once rule;
+  - `mu = T_first` and the other defaults (`T_each = 1`, `T_new = 1`, `T_max` = `elitistLimit` = 2, alpha 0.05);
+  - the test schedule; the Friedman test with tie correction; the Conover post-hoc: scikit-posthocs 0.17's
+    `posthoc_conover_friedman` p-values equal irace's critical-difference rule (checked numerically), two-sided
+    against the best;
+  - new `(instance, seed)` pairs from an endless stream of shuffled `I` with fresh seeds (Appendix A1); later
+    races put `T_new` new instances first, then the past ones shuffled, then new ones; elites reuse cached results
+    after the `T_new` new instances.
 - Deliberate deviations:
-  - Sobol' initialisation instead of uniform sampling.
-  - Log-scale parameters: init, sigma, sampling, distance and soft restart all work in log space. This is sound.
-    Log-scale reals are rounded to `digits` significant figures, not decimal places: a fixed `1e-4` step would
-    leave `[1e-4, 1e-3]` with only 10 values (up to 33% relative error near `1e-4`).
+  - **Sobol' initialisation.** A deviation from the paper (uniform sampling), but irace 4.5.1 does the same
+    (`sampleSobol`, scrambled). irace also drops duplicate initial configurations and tops the sample up; edaptive
+    doesn't.
+  - **Log-scale parameters.** The paper has none. irace 4.x supports `log` for reals and integers with the same
+    mechanics (Sobol' and sampling in log space, initial sigma half the log range, integers on
+    `[log lb, log(ub+1))` centred on `log(value + 0.5)`). Differences from irace:
+    - log-scale reals are rounded to `digits` significant figures (irace: decimal places). A fixed `1e-4` step
+      would leave `[1e-4, 1e-3]` with only 10 values (up to 33% relative error near `1e-4`);
+    - the soft-restart distance uses the log range (irace: the linear range);
+    - a log-scale integer's sigma and its soft-restart cap use `log ub − log lb` (irace: `log(ub+1) − log lb`).
 - Documented, not changed:
-  - **`L` is extended whenever `B_used < B`.** The paper extends only when the budget is "enough for a new race".
-    The `N_new <= 0` stop makes this equivalent in effect, so it is only documented.
+  - **`L` is extended whenever `B_used < B`.** The paper extends only when the budget is "enough for a new race";
+    the `N_new <= 0` stop makes this equivalent in effect. irace 4.5.1 also extends whenever budget remains, but
+    only when `L` is automatic: with a user-set `L` it stops.
+- Differences from irace 4.5.1 (not resolved; Known issue 18), most consequential first. Where the paper is
+  explicit, edaptive follows the paper.
+  1. **Elite ranking and the best configuration.** `_select_elites`/`_select_best` rank survivors by mean rank
+     over the current race only. irace's `overall_ranks` ranks first by the number of instances a configuration
+     has results on (its whole history, elites' past instances included), then by rank sum on the shared
+     instances; this realises §3.4's "the best configuration should be the one evaluated in the largest number of
+     instances". The two differ when a race stops before every past instance has been replayed. irace's
+     `extractElites` also drops duplicate elites.
+  2. **End of the budget.** edaptive stops when `N_new <= 0`, and any remaining budget is unused. irace:
+     - when `N_l ≤ N_min`, retries with `T_new = 0` (kept for the rest of the run), then with `mu = 1`;
+     - stops if `N_l ≤ N_min` (not just `≤ N_elite`), or if `(N_l − N_elite)·mu + N_elite·min(T_new, mu)`
+       exceeds `B_l`;
+     - caps `N_l` at 1024 and floors `B_l`;
+     - by default (`postselection`) spends the leftover budget on a post-selection race of each iteration's
+       elites (not in the paper).
+  3. **Soft-restart scope.** edaptive checks new–new and new–elite pairs and restarts only the parents of the new
+     configurations involved (the paper's wording). irace checks every pair of race configurations (elite–elite
+     too) and restarts every elite involved, including an elite that a new configuration matched.
+  4. **`T_max` counting.** irace counts only tests after the first (`current_task > firstTest`); edaptive counts
+     the first test in race 1 (and wherever `e + T_new ≤ T_first`), so race 1 can stop one instance earlier
+     (after 6 instances rather than 7 with the defaults).
+  5. **`e` in eq. 5.** irace uses the number of instances seen so far; edaptive the longest elite history.
+     Usually equal.
+  6. **Elite protection and the replay set.** irace protects an elite until its last cached instance has been
+     replayed, and replays every past instance. edaptive protects elite `j` until `k ≥ e_j + T_new` (the paper)
+     and replays the union of the current elites' histories. Identical when all elites share one history (the
+     usual case).
+  7. **Budget checks within a race.** irace checks only at test points after the first test; edaptive before every
+     instance. Equivalent after the first test with `T_each = 1`.
+  8. **Two survivors.** irace switches to the paired Wilcoxon test. edaptive would call `friedmanchisquare` with
+     two groups, which raises; reachable only with `n_min = 1`.
 
 ## Config schema (`experiments/configs/*.json`) and `utils/experiment_utils.parse_config`
 
@@ -1075,8 +1117,9 @@ Decisions already made:
 - **PEP 8:** enforce it with ruff, but keep literature notation (`X`, `Y_hat`, `B`, `L`, `T_first`, …) by exempting
   the naming rules.
 - **I/F-race fidelity:** follow the original elitist irace (López-Ibáñez et al. 2016 / the irace R package).
-  Deliberate deviations: Sobol' initialisation and log-scale parameter handling (including significant-figure
-  rounding). Conditional parameters, forbidden configurations, capping, recovery files and other irace extras
+  Deliberate deviations: Sobol' initialisation (from the paper; irace 4.5.1 does the same) and log-scale
+  parameter handling (from the paper; irace 4.x has it too, but edaptive rounds to significant figures and
+  measures soft-restart distance in log space). Conditional parameters, forbidden configurations, capping, recovery files and other irace extras
   are out of scope.
 
 Suggested order (each step is checked against the R8a reference results):
@@ -1121,6 +1164,9 @@ see "Deterministic trainer").
 16. `BBOBProblem` builds a full `cocoex.Suite` per instance (≈ 0.61 s at 30-D, against µs for the hand-written
     problems). Neither method's configuration cost counts it (I/F-race constructs problems outside `core_time`;
     SAC training reports it as `problem_construction`), but it slows every BBOB run.
+18. **I/F-race differs from irace 4.5.1** in elite ranking, end-of-budget handling (fallbacks, stricter stops,
+    post-selection race) and soft-restart scope, plus minor points; see "Tuning: elitist I/F-race", Fidelity.
+    Decide per item whether to follow irace or keep the paper's reading.
 17. **BBOB_FID17_IID2 shift between BSSAPSO and calypso: treated as chance (investigation closed).** In the
     equivalence checks BSSAPSO's final gbest median was slightly above calypso's (improvement, `update_freq` 201;
     6 seed bases, 180 runs per side: 24.46 vs 24.01, p = 0.0003, biased by the two bases that raised it; the 4
