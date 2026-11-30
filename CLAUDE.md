@@ -1157,7 +1157,7 @@ see "Deterministic trainer").
    ones).
 8. PSO history keys `velocities`/`diversity` are only populated at initialisation.
 9. Empty placeholder: `problems/misc_problems.py`.
-10. Git: branches `main` and `elitist-ifrace` (also on origin).
+10. Git: branches `main` and `develop` (also on origin).
 15. calypso skips evaluating infeasible particles (no effect on trajectories). Its solver time in
     `training_runs.csv` therefore reflects fewer evaluations than edaptive's; `sac_equivalent_solver_time.py` uses
     edaptive's cost model.
