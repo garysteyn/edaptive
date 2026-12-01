@@ -336,26 +336,27 @@ learning rate `eta`, minimum standard deviation `sigma_min`, and rank-based elit
 ### Solvers (`core/solver.py: BaseSolver`)
 - Every solver has the same constructor (used by IFRace, execute.py and the tests):
   `Solver(optimizer_type, adapter_type, problem=<instance>, config=<SolverConfig>, rnd_seed=<int>)`.
-- Type validation via class attributes: `fixed_optimizer_type` / `fixed_adapter_type` (the solver always uses that
-  type; callers may pass `None` or the same type) and `uses_adapter`. Mismatches raise `ValueError`:
+- Type validation via class attributes (checked by `_resolve_type`): `fixed_optimizer_type` / `fixed_adapter_type`
+  (the solver always uses that type; callers may pass `None` or the same type) and `uses_adapter`. Mismatches raise
+  `ValueError`:
   `BasicSolver` takes no adapter, `EDASolver` needs one, `UniformRandomSolver` fixes `UniformRandomAdapter`,
   `StabilityGuidedPSO`, `TVACPSO`, `SACSAPSO` and `BSSAPSO` fix `PSO` and take no adapter.
-- Construction (and RNG consumption) order: **one** `rng = np.random.default_rng(rnd_seed)` shared by adapter,
-  solver and optimizer → `_build_adapter()` (`CP_space=config.adapted_CP_space`, `**config.adapter_params`, `rng`)
-  → `initial_adapted_CPs()` (hook; default: `adapter.sample(n_s)` by name, `{}` without an adapter) →
-  `_build_optimizer()` (`adapted_CP_names = tuple(initial_adapted_CPs)`, `problem`, `rng`,
-  `**(config.fixed_CPs | initial_adapted_CPs)`). `n_s` is read from
-  `config.fixed_CPs["n_s"]`.
+- Construction happens entirely in `BaseSolver.__init__`. Construction (and RNG consumption) order: **one**
+  `rng = np.random.default_rng(rnd_seed)` shared by adapter, solver and optimizer → the adapter
+  (`CP_space=config.adapted_CP_space`, `**config.adapter_params`, `rng`) → `initial_adapted_CPs()` (hook; default:
+  `adapter.sample(n_s)` by name, `{}` without an adapter) → the optimizer
+  (`adapted_CP_names = tuple(initial_adapted_CPs)`, `problem`, `rng`, `**(config.fixed_CPs | initial_adapted_CPs)`).
+  The attribute `n_s` is set from `config.fixed_CPs["n_s"]`.
 - `run(max_iterations=5000)`: `for t: optimizer.step(t); self.adapt()` (so `(max_iterations + 1)·n_s`
-  evaluations including the initial swarm; keep this in mind when matching budgets with calypso), then stores `self.timings()` in
+  evaluations including the initial swarm; keep this in mind when matching budgets with calypso), then stores the timings (see "Timing") in
   `history["timings"]` and returns `(min(history["f_best"]), history)`. `adapt()` is a no-op hook by default. It takes no step index: a solver
   that needs it reads the optimizer's `t` (the step just completed; `PSO.step` sets it before iterating) through
   `_get_required_data()`. Code that calls `adapt()` without `step` (tests) sets `optimizer.t` first.
 - Solvers exchange data with the optimizer through the timed helpers `_get_required_data()` and
   `_set_adapted_CPs(values)`, so this interaction lands in the solver's own timings.
-  `_get_required_data()` reads the optimizer attributes named by the solver's `required_data()`: by default the
-  adapter's `required_data()`, `[]` without an adapter. Adapter-free solvers that read optimizer state
-  (`TVACPSO`, `SACSAPSO`, `BSSAPSO`) override `required_data()`.
+  `_get_required_data()` reads the optimizer attributes named by the adapter's `required_data()`, or, without an
+  adapter, by the class attribute `required_data_names` (default `()`). Adapter-free solvers that read optimizer
+  state (`TVACPSO`, `SACSAPSO`, `BSSAPSO`) set it.
 - `BasicSolver`: no overrides; all CPs come from `fixed_CPs` (which must include w, c_1, c_2).
 - `EDASolver.__init__` then calls `adapter.start(**_get_required_data())` (uses no RNG).
   `EDASolver.adapt`: `check_update` → if elites: `update`, resample the adapted CPs of **all** `n_s` particles
@@ -375,7 +376,7 @@ learning rate `eta`, minimum standard deviation `sigma_min`, and rank-based elit
   linearly from `initial_CPs = (0.9, 2.5, 0.5)` to `final_CPs = (0.4, 0.5, 2.5)` (class attributes, the paper's
   values) as `initial + (final - initial)·iter/MAXITR`. Step `t` uses `iter = t` (`MAXITR = max_iterations`, which
   `run` stores before the loop), so step 0 uses the initial values: after step `t`, `adapt` reads `t`
-  (`required_data()` = `t`) and sets the CPs for `iter = t + 1`. `_get_required_data` and `scheduled_CPs` are timed. No RNG use beyond the
+  (`required_data_names` = `t`) and sets the CPs for `iter = t + 1`. `_get_required_data` and `scheduled_CPs` are timed. No RNG use beyond the
   PSO's own. Clamping comes from the config: `tvac_pso.json` sets
   `V_max_fraction = 0.5`. The paper sets `V_max` to the upper bound of the search range (§IV-B, Table III; citing
   Eberhart & Shi 2000). On its symmetric benchmark domains `[−X_max, X_max]` that equals half the width, but on
@@ -413,7 +414,7 @@ PSO velocities and Poli's criterion), not an adapter.
   from step `t+1`.
 - RNG order: stochastic first action (in `initial_adapted_CPs`, before the PSO is built) → PSO init → after each
   decision step's PSO draws, one `standard_normal(3)`.
-- `required_data()` = `t`, `feasible`, `V`, `problem_lb`, `problem_ub` (the bounds normalise `V`).
+- `required_data_names` = `t`, `feasible`, `V`, `problem_lb`, `problem_ub` (the bounds normalise `V`).
 - Timed: `_load_policy`, `_get_required_data` (every iteration), `_observation`, `_policy_action`, `_shared_CPs`
   (the action tiled to `(n_s, 3)`), `_set_adapted_CPs`. Results written before `_get_required_data` replaced it
   have the key `_swarm_data` instead (e.g. `results/experiment_results/sac_sapso_timing.pkl`).
@@ -499,7 +500,7 @@ particle, uniformly and independently, from a box (the belief space), refitted t
   derived: update `k` after step `k·update_freq − 1`; particles selected `max(n_e − (k − 1), n_e_min)` (elitist) or
   `n_e` (improvement); the box in force at step `t` is that of the last update `k ≤ t // update_freq` (the CP
   bounds before the first); the collapse from the update count. Recording it is not timed.
-- `required_data()` = `t`, `feasible`, `f_X`, `adapted_CPs` (there is no adapter).
+- `required_data_names` = `t`, `feasible`, `f_X`, `adapted_CPs` (there is no adapter).
 - Timed: `_get_required_data`, `_initial_masked_fitness`, `_select` (masking, collapse check, schedule,
   selection), `_update_belief_space`, `_sample`, `_set_adapted_CPs`.
 - Configs: `bs_sapso.json` (tuned: `update_freq ∈ [21, 501]` integer, log scale, i.e. `p ∈ [20, 500]`;

@@ -44,6 +44,7 @@ class TVACPSO(BaseSolver):
     fixed_optimizer_type = PSO
 
     adapted_CP_names = ("w", "c_1", "c_2")
+    required_data_names = ("t",)
     initial_CPs = (0.9, 2.5, 0.5)
     final_CPs = (0.4, 0.5, 2.5)
 
@@ -54,9 +55,6 @@ class TVACPSO(BaseSolver):
 
     def initial_adapted_CPs(self):
         return dict(zip(self.adapted_CP_names, self.initial_CPs, strict=True))
-
-    def required_data(self):
-        return ("t",)
 
     def adapt(self):
         # Set the CPs for the next step, t + 1 (t is the step just completed).

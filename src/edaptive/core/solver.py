@@ -24,77 +24,80 @@ class BaseSolver:
 
     ``run`` returns the timings of the optimizer, the adapter and the solver itself
     (see ``edaptive.utils.timing``). Solvers exchange data with the optimizer
-    through ``_get_required_data`` (the attributes named by ``required_data``) and
-    ``_set_adapted_CPs`` so that this interaction is timed too.
+    through ``_get_required_data`` and ``_set_adapted_CPs`` so that this
+    interaction is timed too. An adapter-free solver that reads optimizer state
+    names the attributes in ``required_data_names``.
     """
 
     fixed_optimizer_type = None
     fixed_adapter_type = None
     uses_adapter = False
 
+    # Optimizer attributes an adapter-free solver reads (with an adapter, the
+    # adapter's required_data() is used instead).
+    required_data_names = ()
+
     def __init__(
         self, optimizer_type=None, adapter_type=None, *, problem, config, rnd_seed=0
     ):
-        self.optimizer_type = self._resolve_optimizer_type(optimizer_type)
-        self.adapter_type = self._resolve_adapter_type(adapter_type)
+        self.optimizer_type = self._resolve_type(
+            "optimizer", optimizer_type, self.fixed_optimizer_type
+        )
+        self.adapter_type = self._resolve_type(
+            "adapter", adapter_type, self.fixed_adapter_type, self.uses_adapter
+        )
 
         self.problem = problem
         self.config = config
+        self.n_s = config.fixed_CPs["n_s"]
         self.rng = np.random.default_rng(rnd_seed)
         self._timings = {}
 
-        self.adapter = self._build_adapter()
-        self.optimizer = self._build_optimizer(self.initial_adapted_CPs())
-
-    @property
-    def n_s(self):
-        return self.config.fixed_CPs["n_s"]
-
-    @classmethod
-    def _resolve_optimizer_type(cls, optimizer_type):
-        fixed = cls.fixed_optimizer_type
-        if fixed is not None:
-            if optimizer_type not in (None, fixed):
+        # Construction (and RNG consumption) order: adapter, initial adapted CPs,
+        # optimizer.
+        self.adapter = None
+        if self.adapter_type is not None:
+            if config.adapted_CP_space is None:
                 raise ValueError(
-                    f"{cls.__name__} always uses {fixed.__name__}, "
-                    f"not {optimizer_type.__name__}"
+                    f"{type(self).__name__} needs an adapted CP space in its config"
                 )
-            return fixed
-        if optimizer_type is None:
-            raise ValueError(f"{cls.__name__} needs an optimizer_type")
-        return optimizer_type
-
-    @classmethod
-    def _resolve_adapter_type(cls, adapter_type):
-        if not cls.uses_adapter:
-            if adapter_type is not None:
-                raise ValueError(
-                    f"{cls.__name__} takes no adapter, got {adapter_type.__name__}"
-                )
-            return None
-        fixed = cls.fixed_adapter_type
-        if fixed is not None:
-            if adapter_type not in (None, fixed):
-                raise ValueError(
-                    f"{cls.__name__} always uses {fixed.__name__}, "
-                    f"not {adapter_type.__name__}"
-                )
-            return fixed
-        if adapter_type is None:
-            raise ValueError(f"{cls.__name__} needs an adapter_type")
-        return adapter_type
-
-    def _build_adapter(self):
-        if self.adapter_type is None:
-            return None
-        if self.config.adapted_CP_space is None:
-            raise ValueError(
-                f"{type(self).__name__} needs an adapted CP space in its config"
+            self.adapter = self.adapter_type(
+                CP_space=config.adapted_CP_space,
+                **(config.adapter_params | {"rng": self.rng}),
             )
-        return self.adapter_type(
-            CP_space=self.config.adapted_CP_space,
-            **(self.config.adapter_params | {"rng": self.rng}),
+
+        initial_adapted_CPs = self.initial_adapted_CPs()
+
+        # The adapted CPs are those initial_adapted_CPs sets, in its order.
+        self.optimizer = self.optimizer_type(
+            adapted_CP_names=tuple(initial_adapted_CPs),
+            **(
+                {"problem": problem, "rng": self.rng}
+                | config.fixed_CPs
+                | initial_adapted_CPs
+            ),
         )
+
+    @classmethod
+    def _resolve_type(cls, kind, given_type, fixed_type, used=True):
+        """The ``kind`` (optimizer or adapter) type this solver uses: ``None`` if it
+        uses none, else ``fixed_type`` if set, else ``given_type``."""
+        if not used:
+            if given_type is not None:
+                raise ValueError(
+                    f"{cls.__name__} takes no {kind}, got {given_type.__name__}"
+                )
+            return None
+        if fixed_type is not None:
+            if given_type not in (None, fixed_type):
+                raise ValueError(
+                    f"{cls.__name__} always uses {fixed_type.__name__}, "
+                    f"not {given_type.__name__}"
+                )
+            return fixed_type
+        if given_type is None:
+            raise ValueError(f"{cls.__name__} needs an {kind}_type")
+        return given_type
 
     def initial_adapted_CPs(self):
         """Initial values of the adapted CPs, ``{name: array of length n_s}`` (or
@@ -108,30 +111,15 @@ class BaseSolver:
         samples = self.adapter.sample(N=self.n_s)
         return {name: samples[:, idx] for idx, name in enumerate(self.adapter.CP_names)}
 
-    def _build_optimizer(self, initial_adapted_CPs):
-        # The adapted CPs are those initial_adapted_CPs sets, in its order.
-        return self.optimizer_type(
-            adapted_CP_names=tuple(initial_adapted_CPs),
-            **(
-                {"problem": self.problem}
-                | {"rng": self.rng}
-                | self.config.fixed_CPs
-                | initial_adapted_CPs
-            ),
-        )
-
-    def required_data(self):
-        """Names of the optimizer attributes ``_get_required_data`` reads: by
-        default the adapter's ``required_data()``, none without an adapter.
-        Solvers that read optimizer state themselves override it."""
-        if self.adapter is None:
-            return []
-        return self.adapter.required_data()
-
     @timed
     def _get_required_data(self):
-        """The optimizer attributes named by ``required_data()``."""
-        return self.optimizer.get_required_data(self.required_data())
+        """The optimizer attributes the adapter's ``required_data()`` names, or,
+        without an adapter, those in ``required_data_names``."""
+        if self.adapter is not None:
+            names = self.adapter.required_data()
+        else:
+            names = self.required_data_names
+        return self.optimizer.get_required_data(names)
 
     @timed
     def _set_adapted_CPs(self, values):
@@ -144,15 +132,6 @@ class BaseSolver:
         A solver that needs the step index reads the optimizer's ``t`` (the step
         just completed) through ``_get_required_data``."""
 
-    def timings(self):
-        """``{"optimizer": ..., "adapter": ..., "solver": ...}``, each mapping a
-        timed method to its accumulated ``{"wall": s, "cpu": s}``."""
-        return {
-            "optimizer": self.optimizer._timings,
-            "adapter": self.adapter._timings if self.adapter is not None else {},
-            "solver": self._timings,
-        }
-
     def run(self, max_iterations=5000):
         optimizer = self.optimizer
 
@@ -160,5 +139,10 @@ class BaseSolver:
             optimizer.step(t)
             self.adapt()
 
-        optimizer.history["timings"] = self.timings()
+        # Each component's timed methods, {method: {"wall": s, "cpu": s}}.
+        optimizer.history["timings"] = {
+            "optimizer": optimizer._timings,
+            "adapter": self.adapter._timings if self.adapter is not None else {},
+            "solver": self._timings,
+        }
         return (np.min(optimizer.history["f_best"]), optimizer.history)

@@ -188,6 +188,7 @@ class SACSAPSO(BaseSolver):
 
     adapted_CP_names = ("w", "c_1", "c_2")
     setting_names = ("policy_path", "nt", "max_iterations")
+    required_data_names = ("t", "feasible", "V", "problem_lb", "problem_ub")
 
     def __init__(
         self, optimizer_type=None, adapter_type=None, *, problem, config, rnd_seed=0
@@ -265,9 +266,6 @@ class SACSAPSO(BaseSolver):
         observation = self._observation(t, feasible_before_move, data)
         self.action = self._policy_action(observation)
         self._set_adapted_CPs(self._shared_CPs(self.action))
-
-    def required_data(self):
-        return ("t", "feasible", "V", "problem_lb", "problem_ub")
 
     @timed
     def _load_policy(self, path):

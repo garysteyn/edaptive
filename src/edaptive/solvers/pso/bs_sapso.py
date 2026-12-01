@@ -234,9 +234,6 @@ class BSSAPSO(BaseSolver):
         self._history["belief_ubs"].append(self._belief_ubs.copy())
         self._history["n_feasible"].append(n_feasible)
 
-    def required_data(self):
-        return self.required_data_names
-
     @timed
     def _initial_masked_fitness(self, data):
         """The initial swarm's masked fitness, the first step's ``f_{t-1}``."""
