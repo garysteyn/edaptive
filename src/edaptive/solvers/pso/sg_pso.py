@@ -70,7 +70,7 @@ class StabilityGuidedPSO(BaseSolver):
 
     def adapt(self):
         new_adapted_CPs = self.sample_adapted_CPs(N=self.n_s)
-        self._set_adapted_CPs(self.adapted_CP_names, new_adapted_CPs)
+        self._set_adapted_CPs(new_adapted_CPs)
 
     def is_stable(self, adapted_CPs):
         # The last axis follows adapted_CP_names.

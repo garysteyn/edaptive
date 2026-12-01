@@ -306,7 +306,7 @@ def run_solver(solver_type, adapter_type, config, problem_type, seed):
         "prop_feasible": _floats(history["prop_feasible"]),
         "prop_stable": _floats(history["prop_stable"]),
         "X": solver.optimizer.X.tolist(),
-        "adaptable_CPs": solver.optimizer.adaptable_CPs.tolist(),
+        "adaptable_CPs": solver.optimizer._adaptable_CPs.tolist(),
     }
     adapter = getattr(solver, "adapter", None)
     if isinstance(adapter, BetaEDA):

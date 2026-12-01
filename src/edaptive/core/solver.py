@@ -98,7 +98,8 @@ class BaseSolver:
 
     def initial_adapted_CPs(self):
         """Initial values of the adapted CPs, ``{name: array of length n_s}`` (or
-        ``(n_s, n_x)`` arrays for per-dimension CPs).
+        ``(n_s, n_x)`` arrays for per-dimension CPs). Its keys, in order, are the
+        optimizer's ``adapted_CP_names``.
 
         By default the adapter samples them; without an adapter there are none.
         """
@@ -108,13 +109,15 @@ class BaseSolver:
         return {name: samples[:, idx] for idx, name in enumerate(self.adapter.CP_names)}
 
     def _build_optimizer(self, initial_adapted_CPs):
+        # The adapted CPs are those initial_adapted_CPs sets, in its order.
         return self.optimizer_type(
+            adapted_CP_names=tuple(initial_adapted_CPs),
             **(
                 {"problem": self.problem}
                 | {"rng": self.rng}
                 | self.config.fixed_CPs
                 | initial_adapted_CPs
-            )
+            ),
         )
 
     def required_data(self):
@@ -131,9 +134,9 @@ class BaseSolver:
         return self.optimizer.get_required_data(self.required_data())
 
     @timed
-    def _set_adapted_CPs(self, names, values):
-        """Write ``values`` into the optimizer's adaptable CPs called ``names``."""
-        self.optimizer.set_adaptable_CPs(names, values)
+    def _set_adapted_CPs(self, values):
+        """Write ``values`` into the optimizer's adapted CPs."""
+        self.optimizer.set_adapted_CPs(values)
 
     def adapt(self):
         """Called after every ``optimizer.step(t)``. Does nothing by default.

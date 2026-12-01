@@ -40,7 +40,7 @@ class MultiValuedEDA(EDAAdapter):
 
     ``sample`` returns a float array, unless a categorical CP has a non-numeric
     class; then it returns an object array, which only an optimizer whose
-    ``adaptable_CPs`` can hold such values accepts.
+    CPs can hold such values accepts.
     """
 
     elite_signals = ("fitness", "improvement")
@@ -49,7 +49,7 @@ class MultiValuedEDA(EDAAdapter):
     min_feasible = 2
 
     def required_data(self):
-        return ["t", "feasible", "f_X", "adaptable_CPs", "adaptable_CP_names"]
+        return ["t", "feasible", "f_X", "adapted_CPs"]
 
     def initialize_model(self, n_values, update_freq, elite_signal, rng):
         """Set up the values, the uniform frequency matrix and the borders.
@@ -188,7 +188,7 @@ class MultiValuedEDA(EDAAdapter):
         return self.values[np.arange(self.n_CPs), indices]
 
     @timed
-    def check_update(self, t, feasible, f_X, adaptable_CPs, adaptable_CP_names):
+    def check_update(self, t, feasible, f_X, adapted_CPs):
         if (t + 1) % self.update_freq != 0:
             return None
 
@@ -203,7 +203,7 @@ class MultiValuedEDA(EDAAdapter):
         else:
             scores = f_X
 
-        indices = self.encode(self.select_own_CPs(adaptable_CPs, adaptable_CP_names))
+        indices = self.encode(adapted_CPs)
 
         return self.select(scores[feasible], indices[feasible])
 

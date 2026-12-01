@@ -264,7 +264,7 @@ class SACSAPSO(BaseSolver):
             return
         observation = self._observation(t, feasible_before_move, data)
         self.action = self._policy_action(observation)
-        self._set_adapted_CPs(self.adapted_CP_names, self._shared_CPs(self.action))
+        self._set_adapted_CPs(self._shared_CPs(self.action))
 
     def required_data(self):
         return ("t", "feasible", "V", "problem_lb", "problem_ub")

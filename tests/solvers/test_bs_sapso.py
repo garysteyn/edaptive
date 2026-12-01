@@ -1,6 +1,7 @@
 """BSSAPSO. Everything is read from ``history["belief_space"]`` or the optimizer's
-``adaptable_CPs``, except one private read (``_collapse_step``) that pins the
-step at which the collapse is detected, which the history cannot show."""
+CPs. Two private attributes are used: ``_collapse_step`` pins the step at which the
+collapse is detected, which the history cannot show, and the optimizer's
+``_adaptable_CPs`` sets and reads all three CPs, adapted or fixed."""
 
 import json
 
@@ -51,7 +52,8 @@ def belief_space(solver):
 
 
 def CPs(solver):
-    return solver.optimizer.adaptable_CPs
+    """All three CPs, in (w, c_1, c_2) order."""
+    return solver.optimizer._adaptable_CPs
 
 
 def set_state(solver, f_X, CPs=None, outside=()):
@@ -65,7 +67,7 @@ def set_state(solver, f_X, CPs=None, outside=()):
     )
     solver.optimizer.f_X = np.asarray(f_X, dtype=float)
     if CPs is not None:
-        solver.optimizer.set_adaptable_CPs(NAMES, np.asarray(CPs, dtype=float))
+        solver.optimizer._adaptable_CPs = np.asarray(CPs, dtype=float)
 
 
 def adapt_after(solver, t):

@@ -30,12 +30,6 @@ class BaseAdapter(ABC):
 
         self.initialize(**kwargs)
 
-    def select_own_CPs(self, adaptable_CPs, adaptable_CP_names):
-        """Columns of an optimizer's ``adaptable_CPs`` for this adapter's CPs, in
-        ``CP_space`` order."""
-        columns = [adaptable_CP_names.index(name) for name in self.CP_names]
-        return adaptable_CPs[:, columns]
-
     def required_data(self):
         """Names of optimizer attributes this adapter needs for an update."""
         return []

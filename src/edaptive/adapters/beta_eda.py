@@ -36,7 +36,7 @@ class BetaEDA(EDAAdapter):
     COPULA_MARGIN = 1e-12
 
     def required_data(self):
-        return ["t", "feasible", "f_X", "adaptable_CPs", "adaptable_CP_names"]
+        return ["t", "feasible", "f_X", "adapted_CPs"]
 
     @timed
     def initialize(
@@ -103,7 +103,7 @@ class BetaEDA(EDAAdapter):
         return self.CP_lbs + samples * (self.CP_ubs - self.CP_lbs)
 
     @timed
-    def check_update(self, t, feasible, f_X, adaptable_CPs, adaptable_CP_names):
+    def check_update(self, t, feasible, f_X, adapted_CPs):
         if (t + 1) % self.update_freq != 0:
             return None
 
@@ -118,8 +118,6 @@ class BetaEDA(EDAAdapter):
             self.f_X_window_start = f_X.copy()
         else:
             score = f_X
-
-        adapted_CPs = self.select_own_CPs(adaptable_CPs, adaptable_CP_names)
 
         elite_CPs = self.get_elite_CPs(score[feasible], adapted_CPs[feasible])
         return elite_CPs

@@ -46,8 +46,7 @@ def data(f_X, t=0, X=None):
         "t": t,
         "feasible": np.all((X >= 0) & (X <= 1), axis=1),
         "f_X": np.asarray(f_X, dtype=float),
-        "adaptable_CPs": np.repeat(np.arange(N_S, dtype=float)[:, None], 3, axis=1),
-        "adaptable_CP_names": CP_NAMES,
+        "adapted_CPs": np.repeat(np.arange(N_S, dtype=float)[:, None], 3, axis=1),
     }
 
 

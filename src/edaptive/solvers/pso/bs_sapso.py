@@ -132,8 +132,7 @@ class BSSAPSO(BaseSolver):
         "t",
         "feasible",
         "f_X",
-        "adaptable_CPs",
-        "adaptable_CP_names",
+        "adapted_CPs",
     )
 
     def __init__(
@@ -229,7 +228,7 @@ class BSSAPSO(BaseSolver):
             return
 
         self._update_belief_space(selected_CPs)
-        self._set_adapted_CPs(self.CP_names, self._sample(self.n_s))
+        self._set_adapted_CPs(self._sample(self.n_s))
 
         self._history["belief_lbs"].append(self._belief_lbs.copy())
         self._history["belief_ubs"].append(self._belief_ubs.copy())
@@ -273,10 +272,7 @@ class BSSAPSO(BaseSolver):
         if self.selection == "elitist" and self._n_e > self.n_e_min:
             self._n_e -= 1
 
-        columns = [data["adaptable_CP_names"].index(name) for name in self.CP_names]
-        return data["adaptable_CPs"][selected][:, columns], int(
-            np.count_nonzero(data["feasible"])
-        )
+        return data["adapted_CPs"][selected], int(np.count_nonzero(data["feasible"]))
 
     @timed
     def _update_belief_space(self, selected_CPs):

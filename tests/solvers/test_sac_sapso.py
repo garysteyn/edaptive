@@ -155,7 +155,7 @@ def test_actions_are_shared_and_used_from_the_next_step():
     solver = build()
     first = solver.action.copy()
     np.testing.assert_array_equal(
-        solver.optimizer.adaptable_CPs, np.tile(first.astype(float), (N_S, 1))
+        solver.optimizer.adapted_CPs, np.tile(first.astype(float), (N_S, 1))
     )
     for t in range(NT):
         solver.optimizer.step(t)
@@ -164,7 +164,7 @@ def test_actions_are_shared_and_used_from_the_next_step():
             np.testing.assert_array_equal(solver.action, first)
     assert not np.array_equal(solver.action, first)
     np.testing.assert_array_equal(
-        solver.optimizer.adaptable_CPs, np.tile(solver.action.astype(float), (N_S, 1))
+        solver.optimizer.adapted_CPs, np.tile(solver.action.astype(float), (N_S, 1))
     )
 
 

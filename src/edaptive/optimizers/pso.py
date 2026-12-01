@@ -10,16 +10,16 @@ class PSO(BaseOptimizer):
 
     The initial positions are evaluated in ``initialize``. Each ``iterate`` then
     moves the swarm and evaluates the new positions, so after ``step(t)``, ``f_X``
-    is the fitness of ``X`` and ``X`` was produced by the current
-    ``adaptable_CPs``. A run of ``T`` steps evaluates ``(T + 1) * n_s`` positions.
+    is the fitness of ``X`` and ``X`` was produced by the current CPs. A run of ``T``
+    steps evaluates ``(T + 1) * n_s`` positions.
 
     If ``V_max_fraction`` is given, each velocity component is clamped to
     ``[-V_max, V_max]`` with ``V_max = V_max_fraction * (upper - lower)`` per
     dimension; with ``None`` (the default) velocities are not clamped.
 
-    ``w``, ``c_1``, ``c_2`` may be given per particle (``adaptable_CPs`` is
-    ``(n_s, 3)``) or per particle and dimension (``(n_s, n_x)`` arrays;
-    ``adaptable_CPs`` is ``(n_s, n_x, 3)`` and ``per_dimension_CPs`` is true). With
+    ``w``, ``c_1``, ``c_2`` may be given per particle (they are stored as
+    ``(n_s, 3)``) or per particle and dimension (``(n_s, n_x)`` arrays; stored as
+    ``(n_s, n_x, 3)`` and ``per_dimension_CPs`` is true). With
     per-dimension CPs, ``prop_stable`` is the proportion of stable
     (particle, dimension) pairs.
     """
@@ -45,7 +45,7 @@ class PSO(BaseOptimizer):
         # Each CP may be a scalar (same for all particles), a length-n_s array (one
         # value per particle) or an (n_s, n_x) array (one value per particle and
         # dimension). If any CP is per-dimension, all are stored per-dimension:
-        # adaptable_CPs is then (n_s, n_x, 3), otherwise (n_s, 3).
+        # the CPs are then stored as (n_s, n_x, 3), otherwise as (n_s, 3).
         CPs = [np.asarray(cp, dtype=float) for cp in (w, c_1, c_2)]
         self.per_dimension_CPs = any(cp.ndim == 2 for cp in CPs)
         if self.per_dimension_CPs:

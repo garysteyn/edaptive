@@ -24,4 +24,4 @@ class EDASolver(BaseSolver):
 
         self.adapter.update(elite_CPs)
         new_adapted_CPs = self.adapter.sample(N=self.n_s)
-        self._set_adapted_CPs(self.adapter.CP_names, new_adapted_CPs)
+        self._set_adapted_CPs(new_adapted_CPs)

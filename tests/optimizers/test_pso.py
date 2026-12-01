@@ -52,9 +52,11 @@ def test_f_X_is_fitness_of_X_after_every_step():
 
 def test_X_is_produced_by_current_CPs():
     # With c_1 = c_2 = 0 a step is X += w * V, so the move only depends on w.
-    pso = make_pso(problem=Sum(dimensions=2), n_s=3, c_1=0.0, c_2=0.0)
+    pso = make_pso(
+        problem=Sum(dimensions=2), n_s=3, c_1=0.0, c_2=0.0, adapted_CP_names=["w"]
+    )
     pso.V = np.full((3, 2), 0.1)
-    pso.set_adaptable_CPs(["w"], np.array([[0.0], [0.5], [1.0]]))
+    pso.set_adapted_CPs(np.array([[0.0], [0.5], [1.0]]))
     X_before = pso.X.copy()
     pso.step(0)
     np.testing.assert_allclose(pso.X - X_before, [[0.0] * 2, [0.05] * 2, [0.1] * 2])

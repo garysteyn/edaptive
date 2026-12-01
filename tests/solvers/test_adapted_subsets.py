@@ -57,7 +57,7 @@ def build(solver_type, adapted_names, fixed):
 def test_subset_leaves_fixed_CPs_alone(solver_type):
     solver = build(solver_type, ["w"], {"c_1": 1.5, "c_2": 1.5})
     solver.run(max_iterations=30)
-    CPs = solver.optimizer.adaptable_CPs
+    CPs = solver.optimizer._adaptable_CPs
     np.testing.assert_array_equal(CPs[:, 1:], 1.5)
     assert len(np.unique(CPs[:, 0])) > 1
     assert np.all((0 <= CPs[:, 0]) & (CPs[:, 0] <= 1))
@@ -69,6 +69,6 @@ def test_reordered_space_maps_columns_by_name(solver_type):
     # c values (up to 4) in the w column.
     solver = build(solver_type, ["c_2", "w", "c_1"], {})
     solver.run(max_iterations=30)
-    CPs = solver.optimizer.adaptable_CPs
+    CPs = solver.optimizer._adaptable_CPs
     assert np.all((0 <= CPs[:, 0]) & (CPs[:, 0] <= 1))
     assert CPs[:, 1:].max() > 1

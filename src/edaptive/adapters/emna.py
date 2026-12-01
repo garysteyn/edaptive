@@ -55,7 +55,7 @@ class MultivariateNormalEDA(EDAAdapter):
     MAX_REJECTION_ROUNDS = 1000
 
     def required_data(self):
-        return ["t", "feasible", "f_X", "adaptable_CPs", "adaptable_CP_names"]
+        return ["t", "feasible", "f_X", "adapted_CPs"]
 
     def initialize_model(
         self,
@@ -141,7 +141,7 @@ class MultivariateNormalEDA(EDAAdapter):
         return np.concatenate(accepted, axis=0)
 
     @timed
-    def check_update(self, t, feasible, f_X, adaptable_CPs, adaptable_CP_names):
+    def check_update(self, t, feasible, f_X, adapted_CPs):
         if (t + 1) % self.update_freq != 0:
             return None
 
@@ -157,7 +157,6 @@ class MultivariateNormalEDA(EDAAdapter):
         else:
             scores = f_X
 
-        adapted_CPs = self.select_own_CPs(adaptable_CPs, adaptable_CP_names)
         unit_CPs = (adapted_CPs[feasible] - self.CP_lbs) / (self.CP_ubs - self.CP_lbs)
         scores = scores[feasible]
 

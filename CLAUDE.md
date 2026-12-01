@@ -142,25 +142,27 @@ Gitignored and generated: `results/`, `data/`, `calypso/`, `.coco/`, `venv/`, `.
 Three roles, connected by keyword-argument dictionaries:
 
 ### Optimizer (`core/optimizer.py: BaseOptimizer`)
-- `__init__(**kwargs)` → sets `_timings`, `history = {"f_best": []}`, calls `initialize(**kwargs)`, then `init_history()`.
+- `__init__(adapted_CP_names=(), **kwargs)` → sets `_timings`, `history = {"f_best": []}`, `adapted_CP_names` and
+  their column indices (an unknown name raises `ValueError`), calls `initialize(**kwargs)`, then `init_history()`.
 - Abstract: `initialize(**kwargs)`, `init_history()`, `step(t)`.
 - **Adaptable CPs** are the per-individual control parameters that may change during a run (PSO: `w`, `c_1`,
   `c_2`). Other CPs, such as `n_s`, are fixed when the optimizer is built. Whether a solver actually adapts them is
   set by its config (`"fixed"` vs `"adapted"`).
-- Class attribute `adaptable_CP_names` (column order) and read-only property `adaptable_CPs`, an
+- Class attribute `adaptable_CP_names` gives the column order of the private `_adaptable_CPs`, an
   `(n_s, len(adaptable_CP_names))` array with one row per individual.
-- Columns are addressed **by name**: `set_adaptable_CPs(names, values)` writes only the named columns into a fresh
-  copy of the array (an unknown name raises `ValueError`). Solvers use this, so an `"adapted"` space may be any
-  subset of the adaptable CPs, in any order.
+- **The solver tells the optimizer which CPs are adapted**: it passes `adapted_CP_names` (the keys of its
+  `initial_adapted_CPs()`, in order; `()` for `BasicSolver`). The optimizer maps them to columns once. Property
+  `adapted_CPs` returns those columns, in `adapted_CP_names` order; `set_adapted_CPs(values)` writes them into a
+  fresh copy of the array (never in place). So an `"adapted"` space may be any subset of the adaptable CPs, in any
+  order, and adapters and solvers only ever see their own CPs, in their own order.
 - The CP axis is always the **last** axis: an optimizer may hold per-dimension CPs, `(n_s, n_x, n_CPs)` (PSO with
-  `(n_s, n_x)` CPs). `set_adaptable_CPs` writes `[..., columns]`, so `values` then has shape `(n_s, n_x, len(names))`.
-  Adapters' `select_own_CPs` (and `BSSAPSO`, `SACSAPSO`) assume the 2-D layout; only `StabilityGuidedPSO` with
-  `per_dimension` produces the 3-D one.
-- **Contract:** after `step(t)`, `f_X` is the fitness of `X`, and `X` was produced by the current
-  `adaptable_CPs`.
+  `(n_s, n_x)` CPs). `adapted_CPs`/`set_adapted_CPs` use `[..., columns]`, so `values` then has shape
+  `(n_s, n_x, len(adapted_CP_names))`. Adapters (and `BSSAPSO`, `SACSAPSO`) assume the 2-D layout; only
+  `StabilityGuidedPSO` with `per_dimension` produces the 3-D one.
+- **Contract:** after `step(t)`, `f_X` is the fitness of `X`, and `X` was produced by the current adaptable CPs.
 - `get_required_data(names)` returns `{name: getattr(self, name)}`. This is how adapters pull state from the optimizer
   generically, so attribute names on optimizers form an implicit interface (`t`, `feasible`, `f_X`,
-  `adaptable_CPs`, `adaptable_CP_names` for BetaEDA, the multi-valued EDAs and the EMNA adapters).
+  `adapted_CPs` for BetaEDA, the multi-valued EDAs and the EMNA adapters).
 
 ### PSO (`optimizers/pso.py`)
 - `adaptable_CP_names = ("w", "c_1", "c_2")`. `initialize(problem, rng, n_s, w, c_1, c_2, V_max_fraction=None)`: each of
@@ -196,9 +198,9 @@ Three roles, connected by keyword-argument dictionaries:
 - `BaseAdapter.__init__(CP_space, **kwargs)`: `CP_space` is a `ParameterSpace` of the **adapted** CPs.
   Sets `CP_space`, `CP_lbs`, `CP_ubs`, `n_CPs` (= number of adapted CPs), `CP_names` (in `CP_space` order), then
   `initialize(**kwargs)`.
-- `select_own_CPs(adaptable_CPs, adaptable_CP_names)` picks this adapter's columns (in `CP_space` order) out of an
-  optimizer's `adaptable_CPs`. Solvers write the adapter's samples back with
-  `optimizer.set_adaptable_CPs(adapter.CP_names, samples)`.
+- The optimizer's `adapted_CPs` are this adapter's CPs, in `CP_space` order (the solver builds the optimizer with
+  `adapted_CP_names` = the adapter's `CP_names`). Solvers write the adapter's samples back with
+  `optimizer.set_adapted_CPs(samples)`.
 - Generic contract (`BaseAdapter`, which assumes nothing about how the adapter updates, so e.g. scheduled or
   deterministic adapters fit): `required_data()` names the optimizer attributes it reads; `check_update` (called with those
   attributes as keyword arguments) holds the criteria for whether an update occurs in this iteration and returns the
@@ -223,7 +225,7 @@ Three roles, connected by keyword-argument dictionaries:
   `[m, 1-m]`), `RHO_MAX = 1 - 1e-8` (keeps `kappa > 0`), `CHOLESKY_JITTER = 1e-10`, `COPULA_MARGIN = 1e-12`
   (copula uniforms kept in `[m, 1-m]` so `norm.ppf` is finite).
 - `check_update`: only every `update_freq` iterations (`(t+1) % update_freq == 0`); filters to the PSO's
-  `feasible` particles (inside the problem bounds); needs ≥ 2 feasible; selects its own columns with `select_own_CPs`;
+  `feasible` particles (inside the problem bounds); needs ≥ 2 feasible; reads its CPs from `adapted_CPs`;
   elites = CPs of the `n_elites` feasible particles with the lowest score. `elite_signal` (invalid values raise
   `ValueError`) sets the score:
   - `"fitness"`: `f_X`;
@@ -255,7 +257,7 @@ the paper; the only additions are the selection options shared with `BetaEDA`.
   common to all CPs, as in the paper). `values` `(n, r)`, by CP type: continuous = `np.linspace(lower, upper, r)`
   (bounds included); integer = every integer in `[lower, upper]`; categorical = its `classes`, in order. Integer and
   categorical CPs must have exactly `n_values` values (else `ValueError`). `values` is a float array, or an object
-  array if a class is non-numeric (PSO's float `adaptable_CPs` accept only numeric classes, e.g. `w ∈ {0.4, 0.7298}`).
+  array if a class is non-numeric (PSO's float CP array accepts only numeric classes, e.g. `w ∈ {0.4, 0.7298}`).
   Frequency matrix `p` `(n, r)` starts at `1/r`. After every update `p` is restricted with eq. (1) (`restrict`) to the
   paper's borders `lower_border = 1/((r−1)n)`, `upper_border = 1 − 1/n`; there is no border hyperparameter.
   `initialize_model(n_values, update_freq, elite_signal, rng)` raises for `r < 2`, `n < 2` (borders empty) and
@@ -341,7 +343,8 @@ learning rate `eta`, minimum standard deviation `sigma_min`, and rank-based elit
 - Construction (and RNG consumption) order: **one** `rng = np.random.default_rng(rnd_seed)` shared by adapter,
   solver and optimizer → `_build_adapter()` (`CP_space=config.adapted_CP_space`, `**config.adapter_params`, `rng`)
   → `initial_adapted_CPs()` (hook; default: `adapter.sample(n_s)` by name, `{}` without an adapter) →
-  `_build_optimizer()` (`problem`, `rng`, `**(config.fixed_CPs | initial_adapted_CPs)`). `n_s` is read from
+  `_build_optimizer()` (`adapted_CP_names = tuple(initial_adapted_CPs)`, `problem`, `rng`,
+  `**(config.fixed_CPs | initial_adapted_CPs)`). `n_s` is read from
   `config.fixed_CPs["n_s"]`.
 - `run(max_iterations=5000)`: `for t: optimizer.step(t); self.adapt()` (so `(max_iterations + 1)·n_s`
   evaluations including the initial swarm; keep this in mind when matching budgets with calypso), then stores `self.timings()` in
@@ -349,14 +352,14 @@ learning rate `eta`, minimum standard deviation `sigma_min`, and rank-based elit
   that needs it reads the optimizer's `t` (the step just completed; `PSO.step` sets it before iterating) through
   `_get_required_data()`. Code that calls `adapt()` without `step` (tests) sets `optimizer.t` first.
 - Solvers exchange data with the optimizer through the timed helpers `_get_required_data()` and
-  `_set_adapted_CPs(names, values)`, so this interaction lands in the solver's own timings.
+  `_set_adapted_CPs(values)`, so this interaction lands in the solver's own timings.
   `_get_required_data()` reads the optimizer attributes named by the solver's `required_data()`: by default the
   adapter's `required_data()`, `[]` without an adapter. Adapter-free solvers that read optimizer state
   (`TVACPSO`, `SACSAPSO`, `BSSAPSO`) override `required_data()`.
 - `BasicSolver`: no overrides; all CPs come from `fixed_CPs` (which must include w, c_1, c_2).
 - `EDASolver.__init__` then calls `adapter.start(**_get_required_data())` (uses no RNG).
   `EDASolver.adapt`: `check_update` → if elites: `update`, resample the adapted CPs of **all** `n_s` particles
-  (`set_adaptable_CPs`). CPs not in `adapted_CP_space` come from `fixed_CPs` and never change.
+  (`set_adapted_CPs`). CPs not in `adapted_CP_space` come from `fixed_CPs` and never change.
 - `UniformRandomSolver.adapt`: resamples the adapted CPs uniformly every iteration.
 - `StabilityGuidedPSO`: class attributes `adapted_CP_names = ("w", "c_1", "c_2")`, `n_adapted_CPs` and
   bounds `adapted_CP_lbs/ubs` = `[0,1]×[0,4]×[0,4]`; overrides `initial_adapted_CPs` and `adapt` to resample them
@@ -496,7 +499,7 @@ particle, uniformly and independently, from a box (the belief space), refitted t
   derived: update `k` after step `k·update_freq − 1`; particles selected `max(n_e − (k − 1), n_e_min)` (elitist) or
   `n_e` (improvement); the box in force at step `t` is that of the last update `k ≤ t // update_freq` (the CP
   bounds before the first); the collapse from the update count. Recording it is not timed.
-- `required_data()` = `t`, `feasible`, `f_X`, `adaptable_CPs`, `adaptable_CP_names` (there is no adapter).
+- `required_data()` = `t`, `feasible`, `f_X`, `adapted_CPs` (there is no adapter).
 - Timed: `_get_required_data`, `_initial_masked_fitness`, `_select` (masking, collapse check, schedule,
   selection), `_update_belief_space`, `_sample`, `_set_adapted_CPs`.
 - Configs: `bs_sapso.json` (tuned: `update_freq ∈ [21, 501]` integer, log scale, i.e. `p ∈ [20, 500]`;
@@ -886,7 +889,7 @@ grows these). `tests/tuning/test_ifrace_mpi.py` runs both tuning cases under `mp
   and with `update_freq=5` + `elite_signal="improvement"`; `BSSAPSO` (`update_freq=6`, i.e. `p = 5`,
   `n_e=10`, `n_e_min=2`, `V_max_fraction=1.0`), elitist and improvement) on Rosenbrock and GeneralizedEggCrate
   (`n_x=5`, `n_s=10`, 100 iterations). Pins the `f_best`/`prop_feasible`/`prop_stable` histories, final `X` and
-  `adaptable_CPs`, BetaEDA's `a`/`b` (and `R`), the multi-valued EDAs' `p`, the EMNA adapters' `mu`/`Sigma` (and EMNAAdaptive's archive
+  the full CP array (`optimizer._adaptable_CPs`, key `adaptable_CPs`), BetaEDA's `a`/`b` (and `R`), the multi-valued EDAs' `p`, the EMNA adapters' `mu`/`Sigma` (and EMNAAdaptive's archive
   size), BSSAPSO's `history["belief_space"]` arrays, and SACSAPSO's last action.
 - Same seed reproduces; different seeds differ; no solver touches numpy's global RNG (its state is unchanged,
   and reseeding it doesn't change results).

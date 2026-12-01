@@ -31,7 +31,7 @@ def expected_CPs(iteration):
 def test_first_step_uses_the_initial_values():
     solver = build()
     np.testing.assert_allclose(
-        solver.optimizer.adaptable_CPs, np.tile((0.9, 2.5, 0.5), (N_S, 1))
+        solver.optimizer.adapted_CPs, np.tile((0.9, 2.5, 0.5), (N_S, 1))
     )
 
 
@@ -40,7 +40,7 @@ def test_every_step_uses_the_scheduled_values():
     solver.max_iterations = MAX_ITER
     for t in range(MAX_ITER):
         np.testing.assert_allclose(
-            solver.optimizer.adaptable_CPs, np.tile(expected_CPs(t), (N_S, 1))
+            solver.optimizer.adapted_CPs, np.tile(expected_CPs(t), (N_S, 1))
         )
         solver.optimizer.step(t)
         solver.adapt()
@@ -51,7 +51,7 @@ def test_run_ends_on_the_final_values():
     solver.run(max_iterations=MAX_ITER)
     # The last adapt call sets iter = MAXITR, which no step uses.
     np.testing.assert_allclose(
-        solver.optimizer.adaptable_CPs, np.tile((0.4, 0.5, 2.5), (N_S, 1))
+        solver.optimizer.adapted_CPs, np.tile((0.4, 0.5, 2.5), (N_S, 1))
     )
 
 

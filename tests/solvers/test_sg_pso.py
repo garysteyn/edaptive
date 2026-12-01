@@ -35,18 +35,18 @@ def assert_stable_and_in_bounds(CPs):
 )
 def test_CP_shapes_and_stability(settings, shape):
     solver = make_solver(**settings)
-    assert solver.optimizer.adaptable_CPs.shape == shape
-    assert_stable_and_in_bounds(solver.optimizer.adaptable_CPs)
+    assert solver.optimizer.adapted_CPs.shape == shape
+    assert_stable_and_in_bounds(solver.optimizer.adapted_CPs)
     for t in range(10):
         solver.optimizer.step(t)
         solver.adapt()
-        assert solver.optimizer.adaptable_CPs.shape == shape
-        assert_stable_and_in_bounds(solver.optimizer.adaptable_CPs)
+        assert solver.optimizer.adapted_CPs.shape == shape
+        assert_stable_and_in_bounds(solver.optimizer.adapted_CPs)
     assert all(p == 1.0 for p in solver.optimizer.history["prop_stable"])
 
 
 def test_per_dimension_CPs_differ_across_dimensions():
-    CPs = make_solver(per_dimension=True).optimizer.adaptable_CPs
+    CPs = make_solver(per_dimension=True).optimizer.adapted_CPs
     assert not np.all(CPs == CPs[:, :1, :])
 
 
@@ -67,7 +67,7 @@ def test_original_mode_draws_are_unchanged():
             low=(0, 0, 0), high=(1, 4, 4), size=(np.sum(~stable), 3)
         )
         stable = check_stability(*expected.T)
-    np.testing.assert_array_equal(solver.optimizer.adaptable_CPs, expected)
+    np.testing.assert_array_equal(solver.optimizer.adapted_CPs, expected)
 
 
 @pytest.mark.parametrize(
