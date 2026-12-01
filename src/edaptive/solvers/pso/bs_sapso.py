@@ -172,7 +172,7 @@ class BSSAPSO(BaseSolver):
         self.optimizer.history["belief_space"] = self._history
 
         self._previous_masked_f_X = self._initial_masked_fitness(
-            self._get_required_data()
+            self._get_required_data(self.required_data_names)
         )
 
     @classmethod
@@ -223,7 +223,9 @@ class BSSAPSO(BaseSolver):
         if self._collapse_step is not None:
             return
 
-        selected_CPs, n_feasible = self._select(self._get_required_data())
+        selected_CPs, n_feasible = self._select(
+            self._get_required_data(self.required_data_names)
+        )
         if selected_CPs is None:
             return
 

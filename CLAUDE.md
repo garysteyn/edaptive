@@ -351,14 +351,14 @@ learning rate `eta`, minimum standard deviation `sigma_min`, and rank-based elit
   evaluations including the initial swarm; keep this in mind when matching budgets with calypso), then stores the timings (see "Timing") in
   `history["timings"]` and returns `(min(history["f_best"]), history)`. `adapt()` is a no-op hook by default. It takes no step index: a solver
   that needs it reads the optimizer's `t` (the step just completed; `PSO.step` sets it before iterating) through
-  `_get_required_data()`. Code that calls `adapt()` without `step` (tests) sets `optimizer.t` first.
-- Solvers exchange data with the optimizer through the timed helpers `_get_required_data()` and
+  `_get_required_data(("t",))`. Code that calls `adapt()` without `step` (tests) sets `optimizer.t` first.
+- Solvers exchange data with the optimizer through the timed helpers `_get_required_data(names)` and
   `_set_adapted_CPs(values)`, so this interaction lands in the solver's own timings.
-  `_get_required_data()` reads the optimizer attributes named by the adapter's `required_data()`, or, without an
-  adapter, by the class attribute `required_data_names` (default `()`). Adapter-free solvers that read optimizer
-  state (`TVACPSO`, `SACSAPSO`, `BSSAPSO`) set it.
+  `_get_required_data(names)` returns the optimizer attributes called `names`: `EDASolver` passes the adapter's
+  `required_data()`; adapter-free solvers that read optimizer state pass their own names (`TVACPSO` `("t",)`,
+  `SACSAPSO` and `BSSAPSO` their class constant `required_data_names`).
 - `BasicSolver`: no overrides; all CPs come from `fixed_CPs` (which must include w, c_1, c_2).
-- `EDASolver.__init__` then calls `adapter.start(**_get_required_data())` (uses no RNG).
+- `EDASolver.__init__` then calls `adapter.start(**_get_required_data(adapter.required_data()))` (uses no RNG).
   `EDASolver.adapt`: `check_update` → if elites: `update`, resample the adapted CPs of **all** `n_s` particles
   (`set_adapted_CPs`). CPs not in `adapted_CP_space` come from `fixed_CPs` and never change.
 - `UniformRandomSolver.adapt`: resamples the adapted CPs uniformly every iteration.
@@ -376,7 +376,7 @@ learning rate `eta`, minimum standard deviation `sigma_min`, and rank-based elit
   linearly from `initial_CPs = (0.9, 2.5, 0.5)` to `final_CPs = (0.4, 0.5, 2.5)` (class attributes, the paper's
   values) as `initial + (final - initial)·iter/MAXITR`. Step `t` uses `iter = t` (`MAXITR = max_iterations`, which
   `run` stores before the loop), so step 0 uses the initial values: after step `t`, `adapt` reads `t`
-  (`required_data_names` = `t`) and sets the CPs for `iter = t + 1`. `_get_required_data` and `scheduled_CPs` are timed. No RNG use beyond the
+  (`_get_required_data(("t",))`) and sets the CPs for `iter = t + 1`. `_get_required_data` and `scheduled_CPs` are timed. No RNG use beyond the
   PSO's own. Clamping comes from the config: `tvac_pso.json` sets
   `V_max_fraction = 0.5`. The paper sets `V_max` to the upper bound of the search range (§IV-B, Table III; citing
   Eberhart & Shi 2000). On its symmetric benchmark domains `[−X_max, X_max]` that equals half the width, but on

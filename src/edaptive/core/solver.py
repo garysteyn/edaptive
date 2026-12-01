@@ -25,17 +25,12 @@ class BaseSolver:
     ``run`` returns the timings of the optimizer, the adapter and the solver itself
     (see ``edaptive.utils.timing``). Solvers exchange data with the optimizer
     through ``_get_required_data`` and ``_set_adapted_CPs`` so that this
-    interaction is timed too. An adapter-free solver that reads optimizer state
-    names the attributes in ``required_data_names``.
+    interaction is timed too.
     """
 
     fixed_optimizer_type = None
     fixed_adapter_type = None
     uses_adapter = False
-
-    # Optimizer attributes an adapter-free solver reads (with an adapter, the
-    # adapter's required_data() is used instead).
-    required_data_names = ()
 
     def __init__(
         self, optimizer_type=None, adapter_type=None, *, problem, config, rnd_seed=0
@@ -112,13 +107,8 @@ class BaseSolver:
         return {name: samples[:, idx] for idx, name in enumerate(self.adapter.CP_names)}
 
     @timed
-    def _get_required_data(self):
-        """The optimizer attributes the adapter's ``required_data()`` names, or,
-        without an adapter, those in ``required_data_names``."""
-        if self.adapter is not None:
-            names = self.adapter.required_data()
-        else:
-            names = self.required_data_names
+    def _get_required_data(self, names):
+        """The optimizer attributes called ``names``."""
         return self.optimizer.get_required_data(names)
 
     @timed
@@ -130,7 +120,7 @@ class BaseSolver:
         """Called after every ``optimizer.step(t)``. Does nothing by default.
 
         A solver that needs the step index reads the optimizer's ``t`` (the step
-        just completed) through ``_get_required_data``."""
+        just completed) through ``_get_required_data(("t",))``."""
 
     def run(self, max_iterations=5000):
         optimizer = self.optimizer

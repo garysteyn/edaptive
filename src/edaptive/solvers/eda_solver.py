@@ -13,10 +13,10 @@ class EDASolver(BaseSolver):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.adapter.start(**self._get_required_data())
+        self.adapter.start(**self._get_required_data(self.adapter.required_data()))
 
     def adapt(self):
-        data = self._get_required_data()
+        data = self._get_required_data(self.adapter.required_data())
         elite_CPs = self.adapter.check_update(**data)
 
         if elite_CPs is None:

@@ -202,7 +202,8 @@ class SACSAPSO(BaseSolver):
             rnd_seed=rnd_seed,
         )
         # Feasibility of the positions before the next move: the initial swarm's.
-        self._feasible_before_move = self._get_required_data()["feasible"]
+        data = self._get_required_data(self.required_data_names)
+        self._feasible_before_move = data["feasible"]
 
     @classmethod
     def _validated_settings(cls, adapter_params):
@@ -256,7 +257,7 @@ class SACSAPSO(BaseSolver):
         return super().run(max_iterations)
 
     def adapt(self):
-        data = self._get_required_data()
+        data = self._get_required_data(self.required_data_names)
         t = data["t"]
         # The PSO makes a new mask each step, so keeping a reference is enough.
         feasible_before_move = self._feasible_before_move
