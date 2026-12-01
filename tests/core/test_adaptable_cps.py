@@ -38,14 +38,9 @@ def test_pso_adaptable_CPs_layout():
     np.testing.assert_array_equal(pso.adaptable_CPs, [[0.1, 1.0, 2.0]] * 4)
 
 
-def test_column_indices_follow_names():
-    pso = make_pso()
-    assert pso.column_indices(["c_2", "w"]) == [2, 0]
-
-
-def test_column_indices_rejects_unknown_name():
-    with pytest.raises(ValueError, match="no adaptable CPs \\['n_s'\\]"):
-        make_pso().column_indices(["n_s"])
+def test_set_adaptable_CPs_rejects_unknown_name():
+    with pytest.raises(ValueError):
+        make_pso().set_adaptable_CPs(["n_s"], np.zeros((4, 1)))
 
 
 def test_set_adaptable_CPs_writes_only_named_columns():

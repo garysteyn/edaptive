@@ -149,9 +149,9 @@ Three roles, connected by keyword-argument dictionaries:
   set by its config (`"fixed"` vs `"adapted"`).
 - Class attribute `adaptable_CP_names` (column order) and read-only property `adaptable_CPs`, an
   `(n_s, len(adaptable_CP_names))` array with one row per individual.
-- Columns are addressed **by name**: `column_indices(names)` (raises `ValueError` for unknown names) and
-  `set_adaptable_CPs(names, values)`, which writes only the named columns into a fresh copy of the array. Solvers use
-  this, so an `"adapted"` space may be any subset of the adaptable CPs, in any order.
+- Columns are addressed **by name**: `set_adaptable_CPs(names, values)` writes only the named columns into a fresh
+  copy of the array (an unknown name raises `ValueError`). Solvers use this, so an `"adapted"` space may be any
+  subset of the adaptable CPs, in any order.
 - The CP axis is always the **last** axis: an optimizer may hold per-dimension CPs, `(n_s, n_x, n_CPs)` (PSO with
   `(n_s, n_x)` CPs). `set_adaptable_CPs` writes `[..., columns]`, so `values` then has shape `(n_s, n_x, len(names))`.
   Adapters' `select_own_CPs` (and `BSSAPSO`, `SACSAPSO`) assume the 2-D layout; only `StabilityGuidedPSO` with

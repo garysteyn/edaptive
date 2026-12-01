@@ -31,25 +31,17 @@ class BaseOptimizer(ABC):
     def adaptable_CPs(self):
         return self._adaptable_CPs
 
-    def column_indices(self, names):
-        """Columns of ``adaptable_CPs`` that hold the CPs called ``names``."""
-        unknown = [name for name in names if name not in self.adaptable_CP_names]
-        if unknown:
-            raise ValueError(
-                f"{type(self).__name__} has no adaptable CPs {unknown}; "
-                f"its adaptable CPs are {self.adaptable_CP_names}"
-            )
-        return [self.adaptable_CP_names.index(name) for name in names]
-
     def set_adaptable_CPs(self, names, values):
         """Overwrite the columns for the CPs called ``names`` with ``values``.
 
         The CP axis is the last axis of ``adaptable_CPs``, so ``values`` has shape
         ``(n_s, len(names))``, or ``(n_s, n_x, len(names))`` for an optimizer with
-        per-dimension CPs. Columns not named keep their values.
+        per-dimension CPs. Columns not named keep their values. An unknown name
+        raises ``ValueError``.
         """
+        columns = [self.adaptable_CP_names.index(name) for name in names]
         adaptable_CPs = self._adaptable_CPs.copy()
-        adaptable_CPs[..., self.column_indices(names)] = values
+        adaptable_CPs[..., columns] = values
         self._adaptable_CPs = adaptable_CPs
 
     @abstractmethod
